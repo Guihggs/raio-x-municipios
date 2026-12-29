@@ -53,7 +53,14 @@ def test_setor_usa_ultimo_ano_disponivel(spark):
 
 def test_concentracao_do_pib(spark):
     df = sidra(spark, [(str(i), "37", "2022", None, v) for i, v in enumerate(["40", "20", "20", "20"])])
-    assert t.concentracao_pib(df).first().municipios_metade_pib == 2
+    linha = t.concentracao_pib(df).first()
+    assert linha.municipios_metade_pib == 2
+    assert [m.cod_municipio for m in linha.lista] == ["0", "1"]
+
+
+def test_concentracao_para_exatamente_na_metade(spark):
+    df = sidra(spark, [(str(i), "37", "2022", None, v) for i, v in enumerate(["50", "30", "20"])])
+    assert t.concentracao_pib(df).first().municipios_metade_pib == 1
 
 
 def test_validacao_barra_dado_incompleto(spark):

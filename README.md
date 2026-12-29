@@ -4,12 +4,15 @@ Renda, PIB, alfabetização, esgoto e população de todos os municípios do Bra
 
 **Site:** https://guihggs.github.io/raio-x-municipios/
 
+[![Mapa do Brasil por município e indicadores de Brasília](https://guihggs.github.io/raio-x-municipios/capa.png)](https://guihggs.github.io/raio-x-municipios/)
+
 ## Perguntas que o projeto responde
 
-- Quantas cidades somam metade do PIB do país, e como isso mudou desde 2002?
+- Quantas e quais cidades somam metade do PIB do país, e como isso mudou desde 2002?
 - Renda e alfabetização andam juntas?
 - Quais estados têm mais municípios perdendo população?
 - Quanto os municípios de um mesmo estado diferem entre si?
+- Como duas cidades se comparam em cada indicador?
 
 ## Arquitetura
 
@@ -28,7 +31,7 @@ flowchart LR
 | Prata | `pipeline/transformar.py` | Aplica esquema e separa zero (`-`) de dado ausente (`...`, `X`) |
 | Ouro | `pipeline/transformar.py` | Cruza as tabelas, calcula rankings, concentração do PIB e resumo por estado |
 | Validação | `pipeline/transformar.py` | Cancela a publicação se houver duplicados, nulos demais ou percentuais impossíveis |
-| Site | `docs/` | HTML, CSS e JavaScript puros, com mapa em canvas |
+| Site | `docs/` | HTML, CSS e JavaScript em módulos, sem bibliotecas. Mapas em canvas e gráficos em SVG |
 
 Em PySpark, o projeto usa window functions (`percent_rank`, `row_number`, soma acumulada), `pivot`, joins, esquema explícito e Parquet particionado por ano.
 

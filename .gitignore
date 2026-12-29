@@ -4,3 +4,4 @@ docs/dados/*
 __pycache__/
 .venv/
 .pytest_cache/
+docs/capa.png

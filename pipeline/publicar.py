@@ -31,11 +31,24 @@ def executar(ouro: dict, ficticio: bool = False) -> None:
         colunas[f"pct_{c}"] = [_arredondar(l[f"pct_{c}"], 1) for l in linhas]
     _gravar("municipios.json", colunas)
 
+    # O site referencia município pela posição na lista, que é menor que o código
+    indice = {l["cod_municipio"]: i for i, l in enumerate(linhas)}
+    concentracao = [
+        {
+            "ano": l["ano"],
+            "municipios_metade_pib": l["municipios_metade_pib"],
+            "total_municipios": l["total_municipios"],
+            "lista": [[indice[m["cod_municipio"]], round(100 * m["fatia"], 2)] for m in l["lista"]],
+        }
+        for l in ouro["concentracao"].collect()
+    ]
+
     _gravar("resumo.json", {
         "atualizado_em": date.today().isoformat(),
         "ficticio": ficticio,
         "brasil": ouro["brasil"],
-        "concentracao": [l.asDict() for l in ouro["concentracao"].collect()],
+        "volumes": ouro["volumes"],
+        "concentracao": concentracao,
         "ufs": [l.asDict() for l in ouro["ufs"].collect()],
     })
     shutil.copy(config.BRONZE / "malha.json", config.SITE / "malha.json")

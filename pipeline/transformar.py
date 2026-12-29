@@ -96,19 +96,33 @@ def montar_municipios(municipios: DataFrame, sidra: DataFrame) -> DataFrame:
     return base
 
 
-def concentracao_pib(sidra: DataFrame) -> DataFrame:
-    """Quantos municípios bastam para somar metade do PIB, ano a ano."""
+def ranking_pib(sidra: DataFrame) -> DataFrame:
+    """Posição e fatia de cada município no PIB do país, ano a ano."""
     pib = sidra.where((F.col("variavel") == config.VAR_PIB) & F.col("valor").isNotNull())
     por_ano = Window.partitionBy("ano")
-    acumulado = por_ano.orderBy(F.desc("valor"), "cod_municipio").rowsBetween(
-        Window.unboundedPreceding, Window.currentRow)
+    do_maior_ao_menor = por_ano.orderBy(F.desc("valor"), "cod_municipio")
+    acumulado = do_maior_ao_menor.rowsBetween(Window.unboundedPreceding, Window.currentRow)
+    total = F.sum("valor").over(por_ano)
+    return pib.select(
+        "ano", "cod_municipio",
+        F.row_number().over(do_maior_ao_menor).alias("posicao"),
+        (F.col("valor") / total).alias("fatia"),
+        (F.sum("valor").over(acumulado) / total).alias("fatia_acumulada"),
+    )
+
+
+def concentracao_pib(sidra: DataFrame) -> DataFrame:
+    """Quantos e quais municípios bastam para somar metade do PIB, ano a ano."""
+    ranking = ranking_pib(sidra)
+    # Entra quem ainda não tinha metade antes dele: inclui o município que cruza os 50%
+    dentro = F.col("fatia_acumulada") - F.col("fatia") < 0.5 - 1e-12
     return (
-        pib.withColumn("fatia", F.sum("valor").over(acumulado) / F.sum("valor").over(por_ano))
-        .withColumn("posicao", F.row_number().over(por_ano.orderBy(F.desc("valor"), "cod_municipio")))
-        .groupBy("ano")
+        ranking.groupBy("ano")
         .agg(
-            F.min(F.when(F.col("fatia") >= 0.5, F.col("posicao"))).alias("municipios_metade_pib"),
+            F.sum(dentro.cast("int")).alias("municipios_metade_pib"),
             F.count("*").alias("total_municipios"),
+            F.sort_array(F.collect_list(
+                F.when(dentro, F.struct("posicao", "cod_municipio", "fatia")))).alias("lista"),
         )
         .orderBy("ano")
     )
@@ -137,6 +151,15 @@ def resumo_brasil(ouro: DataFrame) -> dict:
         *[F.median(c).alias(f"mediana_{c}") for c in INDICADORES],
     ).first()
     return linha.asDict()
+
+
+def volumes(sidra: DataFrame) -> dict:
+    """Tamanho da base, para mostrar no site."""
+    return sidra.agg(
+        F.count("*").alias("registros"),
+        F.sum(F.col("valor").isNull().cast("int")).alias("sem_dado"),
+        F.countDistinct("ano").alias("anos"),
+    ).first().asDict() | {"consultas": len(config.TABELAS)}
 
 
 # ------------------------------------------------------------- qualidade
@@ -174,7 +197,10 @@ def executar(spark: SparkSession, minimo_municipios: int = 5560) -> dict:
     ouro = spark.read.parquet(str(config.OURO / "municipios")).cache()
     validar(ouro, minimo_municipios)
 
-    concentracao, ufs = concentracao_pib(sidra), resumo_uf(ouro)
+    concentracao, ufs = concentracao_pib(sidra).cache(), resumo_uf(ouro)
     concentracao.write.mode("overwrite").parquet(str(config.OURO / "concentracao_pib"))
     ufs.write.mode("overwrite").parquet(str(config.OURO / "ufs"))
-    return {"municipios": ouro, "concentracao": concentracao, "ufs": ufs, "brasil": resumo_brasil(ouro)}
+    return {
+        "municipios": ouro, "concentracao": concentracao, "ufs": ufs,
+        "brasil": resumo_brasil(ouro), "volumes": volumes(sidra),
+    }

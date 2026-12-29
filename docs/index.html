@@ -4,95 +4,139 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raio-X dos Municípios</title>
-<meta name="description" content="Renda, PIB, alfabetização, esgoto e população de todos os municípios do Brasil, com dados do IBGE processados em PySpark.">
+<meta name="description" content="Renda, PIB, alfabetização, esgoto e população de todos os municípios do Brasil. Dados do IBGE processados em PySpark.">
+<meta name="theme-color" content="#0b2430">
 <meta property="og:title" content="Raio-X dos Municípios">
 <meta property="og:description" content="Escolha uma cidade e veja onde ela está entre todos os municípios do Brasil.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='2' fill='%230c2340'/><path d='M3 4v8M5 4v8M8 4v8M13 4v8' stroke='%23bcd9f7'/><path d='M10.5 2v12' stroke='%23ff8a4a' stroke-width='2'/></svg>">
+<meta property="og:url" content="https://guihggs.github.io/raio-x-municipios/">
+<meta property="og:image" content="https://guihggs.github.io/raio-x-municipios/capa.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="627">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b2430'/><path d='M3 4v8M5 4v8M7 4v8M13 4v8' stroke='%23a9d3d6'/><path d='M10 2.5v11' stroke='%23ffb04d' stroke-width='2'/></svg>">
+<link rel="preload" href="fontes/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-<p id="aviso" class="aviso" role="status" hidden></p>
+<a class="pular" href="#conteudo">Ir para o conteúdo</a>
+<p id="aviso" role="status" hidden></p>
 
-<header class="chapa">
-  <div class="intro">
-    <h1>Raio-X dos Municípios</h1>
-    <p>Cada risco claro nas faixas é uma cidade brasileira. Escolha a sua e veja onde ela aparece.</p>
+<nav class="topo" aria-label="Seções">
+  <a class="marca" href="#explorar">Raio-X dos Municípios</a>
+  <div class="links">
+    <a href="#pib">PIB</a><a href="#populacao">População</a><a href="#renda">Renda</a><a href="#comparar">Comparar</a><a href="#dados">Dados</a><a href="#metodo">Como foi feito</a>
   </div>
+  <a class="codigo" href="https://github.com/Guihggs/raio-x-municipios">Ver código</a>
+</nav>
 
-  <div class="mapa">
-    <canvas id="mapa" role="img" aria-label="Mapa do Brasil por município"></canvas>
-    <div class="mapa-rodape">
-      <div id="legenda" class="legenda"></div>
-      <button id="zoom" type="button" aria-pressed="false">Aproximar do estado</button>
-    </div>
-  </div>
-
-  <section class="ficha" aria-label="Cidade escolhida">
-    <div class="busca">
-      <label for="busca">Buscar cidade</label>
-      <input id="busca" type="text" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list" autocomplete="off" placeholder="Digite o nome">
-      <ul id="sugestoes" role="listbox" hidden></ul>
-    </div>
-    <div aria-live="polite">
+<main id="conteudo">
+<section id="explorar" class="filme explorar">
+  <div class="painel">
+    <h1>O Brasil, cidade por cidade</h1>
+    <p class="chamada">Escolha uma cidade e veja onde ela aparece entre os <span id="total"></span> municípios do país.</p>
+    <div class="combo" id="combo-principal"></div>
+    <div aria-live="polite" class="escolhida">
       <h2 id="cidade"></h2>
       <p id="cidade-detalhe"></p>
     </div>
     <div id="faixas" class="faixas" role="radiogroup" aria-label="Indicador mostrado no mapa"></div>
-    <p class="dica">Clique em uma faixa para pintar o mapa com ela.</p>
-  </section>
-</header>
-
-<main>
-  <section class="bloco">
-    <div class="texto"><h2 id="t-pib"></h2><p id="p-pib"></p></div>
-    <div class="grafico" id="g-pib"></div>
-  </section>
-
-  <section class="bloco">
-    <div class="texto"><h2 id="t-renda"></h2><p id="p-renda"></p></div>
-    <div class="grafico" id="g-renda"></div>
-  </section>
-
-  <section class="duplo">
-    <div>
-      <h2 id="t-pop"></h2><p id="p-pop"></p>
-      <div class="grafico" id="g-pop"></div>
+  </div>
+  <div class="palco">
+    <div class="varredura"><canvas id="mapa" role="img" aria-label="Mapa do Brasil por município. A tabela no fim da página traz os mesmos números."></canvas></div>
+    <div id="legenda" class="legenda"></div>
+    <div class="zoom" role="group" aria-label="Zoom do mapa">
+      <button type="button" id="mais-zoom" aria-label="Aproximar"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+      <button type="button" id="menos-zoom" aria-label="Afastar"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+      <button type="button" id="zoom-uf">Ver o estado</button>
     </div>
-    <div>
-      <h2 id="t-uf"></h2><p id="p-uf"></p>
-      <div class="grafico" id="g-uf"></div>
-    </div>
-  </section>
+  </div>
+</section>
 
-  <section class="tabela">
-    <h2>Todos os municípios</h2>
-    <div class="controles">
-      <label>Estado <select id="filtro-uf"><option value="">Todos</option></select></label>
-      <button id="baixar" type="button">Baixar CSV</button>
-      <span id="contagem" role="status"></span>
-    </div>
-    <div class="rolagem" tabindex="0" aria-label="Tabela de municípios"><table><thead><tr id="cab"></tr></thead><tbody id="corpo"></tbody></table></div>
-    <button id="mais" type="button">Mostrar mais 50</button>
-  </section>
+<section id="pib" class="filme pib">
+  <div class="texto">
+    <h2 id="t-pib"></h2>
+    <p id="p-pib"></p>
+    <div class="leitura" aria-live="polite"><strong id="pib-n"></strong><span id="pib-ano"></span></div>
+    <div id="g-pib"></div>
+    <label class="regua"><span>Mude o ano</span><input type="range" id="ano"></label>
+    <h3 id="t-maiores"></h3>
+    <ol id="maiores"></ol>
+  </div>
+  <div class="palco">
+    <canvas id="mapa-pib" role="img" aria-label="Mapa com as cidades que somam metade do PIB"></canvas>
+    <p class="nota">Cada círculo é uma cidade do grupo. A área mostra a fatia dela no PIB do país.</p>
+  </div>
+</section>
 
-  <section class="metodo">
-    <h2>Como foi feito</h2>
-    <p>Um pipeline em Python baixa os dados das APIs do IBGE, o PySpark limpa, cruza e calcula os indicadores, e o GitHub Actions atualiza esta página todo mês. Se os dados não passarem na validação, a publicação é cancelada.</p>
-    <dl id="fontes"></dl>
-    <p id="ressalvas"></p>
-  </section>
+<section id="populacao" class="claro populacao">
+  <div class="cabeca"><h2 id="t-pop"></h2><p id="p-pop"></p></div>
+  <div class="palco">
+    <canvas id="mapa-pop" role="img" aria-label="Mapa do crescimento da população por município"></canvas>
+    <div id="legenda-pop" class="legenda"></div>
+  </div>
+  <div><h3>Municípios que perderam população, por estado</h3><div id="g-pop" class="grafico"></div></div>
+</section>
+
+<section id="renda" class="claro renda">
+  <div class="cabeca"><h2 id="t-renda"></h2><p id="p-renda"></p></div>
+  <div class="segmentos" id="regioes" role="group" aria-label="Região em destaque"></div>
+  <div id="g-renda" class="relativo"></div>
+</section>
+
+<section id="comparar" class="tinta comparar">
+  <div class="cabeca"><h2>Compare duas cidades</h2><p>Cada linha é um ranking dos municípios, do menor número ao maior. Quanto mais à direita, mais alta a posição da cidade.</p></div>
+  <div class="pares"><div class="combo a" id="combo-a"></div><button type="button" id="trocar" aria-label="Trocar as cidades de lado"><svg viewBox="0 0 20 20"><path d="M3 7h13M12 3l4 4-4 4M17 13H4M8 9l-4 4 4 4"/></svg></button><div class="combo b" id="combo-b"></div></div>
+  <div id="g-comparar"></div>
+  <p id="resumo-comparar" aria-live="polite"></p>
+</section>
+
+<section id="estados" class="claro estados">
+  <div class="cabeca"><h2>O mesmo estado, realidades diferentes</h2>
+    <p>O ponto é o município do meio de cada estado. A linha vai dos 10% mais baixos aos 10% mais altos. Linha longa quer dizer estado desigual.</p>
+    <div class="segmentos vertical" id="indicador-uf" role="group" aria-label="Indicador"></div>
+  </div>
+  <div id="g-uf" class="grafico"></div>
+</section>
+
+<section id="dados" class="claro dados">
+  <div class="cabeca"><h2>Todos os números</h2>
+  <div class="controles"><label>Estado <select id="filtro-uf"><option value="">Todos</option></select></label><span id="contagem" role="status"></span><button id="baixar" type="button" class="cheio">Baixar CSV</button></div></div>
+  <div class="rolagem" tabindex="0" role="region" aria-label="Tabela de municípios"><table><thead><tr id="cab"></tr></thead><tbody id="corpo"></tbody></table></div>
+  <button id="mais" type="button">Mostrar mais 25</button>
+</section>
+
+<section id="metodo" class="filme metodo">
+  <div class="cabeca"><h2>Do IBGE até esta página</h2><p>O caminho dos dados roda sozinho uma vez por mês. Se algo não passar na validação, a página antiga continua no ar.</p></div>
+  <ol id="etapas" class="etapas"></ol>
+  <div class="tecnica">
+    <figure><figcaption>Como o PySpark acha as cidades que somam metade do PIB</figcaption>
+<pre tabindex="0"><code>por_ano = Window.partitionBy("ano")
+maiores = por_ano.orderBy(F.desc("valor"), "cod_municipio")
+soma = maiores.rowsBetween(Window.unboundedPreceding,
+                           Window.currentRow)
+
+pib.select(
+    "ano", "cod_municipio",
+    F.row_number().over(maiores).alias("posicao"),
+    (F.sum("valor").over(soma)
+     / F.sum("valor").over(por_ano)).alias("fatia_acumulada"),
+)</code></pre></figure>
+    <div><h3>Fontes</h3><dl id="fontes"></dl></div>
+  </div>
+  <p id="ressalvas" class="ressalvas"></p>
+</section>
 </main>
 
-<footer>
-  <span>Feito por Guilherme</span>
-  <a href="https://github.com/Guihggs/raio-x-municipios">Código no GitHub</a>
+<footer class="filme">
+  <p>Projeto de Guilherme, analista de dados.</p>
   <a href="https://www.linkedin.com/in/guilhermealvessantana/">LinkedIn</a>
+  <a href="https://github.com/Guihggs/raio-x-municipios">Código no GitHub</a>
   <span id="atualizado"></span>
 </footer>
 
 <div id="dica" class="tooltip" hidden></div>
-<script src="app.js" type="module"></script>
+<script src="js/app.js" type="module"></script>
 </body>
 </html>

@@ -31,6 +31,14 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m pytest -q
       - run: python -m pipeline
+      - name: Gerar imagem de compartilhamento
+        run: |
+          python -m http.server 8000 -d docs & servidor=$!
+          sleep 2
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=1200,627 \
+            --virtual-time-budget=15000 --screenshot=docs/capa.png "http://localhost:8000/?capa"
+          kill $servidor
+          test -s docs/capa.png
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: docs }
