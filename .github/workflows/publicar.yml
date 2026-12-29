@@ -35,8 +35,21 @@ jobs:
         run: |
           python -m pytest -q tests/test_pipeline.py
           npm test
+      - name: Recuperar dados já baixados
+        uses: actions/cache/restore@v4
+        with:
+          path: data/bronze
+          key: bronze-${{ hashFiles('pipeline/config.py', 'pipeline/extrair.py') }}-${{ github.run_id }}
+          restore-keys: bronze-${{ hashFiles('pipeline/config.py', 'pipeline/extrair.py') }}-
       - name: Baixar e processar os dados
-        run: python -m pipeline
+        # só a execução mensal (ou manual) busca tudo de novo no IBGE
+        run: python -m pipeline ${{ github.event_name != 'push' && '--forcar' || '' }}
+      - name: Guardar dados baixados
+        if: always() && hashFiles('data/bronze/**') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/bronze
+          key: bronze-${{ hashFiles('pipeline/config.py', 'pipeline/extrair.py') }}-${{ github.run_id }}
       - name: Testar o site com os dados reais
         run: python -m pytest -q tests/test_site.py
       - name: Gerar imagem de compartilhamento

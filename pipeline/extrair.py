@@ -4,6 +4,9 @@ import json
 import logging
 import ssl
 import time
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -95,25 +98,41 @@ def _gravar(caminho, linhas):
     temporario.replace(caminho)
 
 
+def _obter(destino: Path, forcar: bool, baixar: Callable[[], None]) -> None:
+    """Baixa um arquivo da bronze, reaproveitando o que já existe.
+
+    Numa atualização forçada, se o IBGE falhar, fica valendo o arquivo anterior.
+    """
+    if destino.exists() and not forcar:
+        return
+    log.info("Baixando %s", destino.name)
+    try:
+        baixar()
+    except RuntimeError:
+        if not destino.exists():
+            raise
+        log.warning("Sem resposta do IBGE: mantendo %s da última carga", destino.name)
+
+
 def executar(forcar: bool = False) -> None:
     sessao = _sessao()
 
-    destino = config.BRONZE / "municipios.jsonl.gz"
-    if forcar or not destino.exists():
-        log.info("Baixando municípios")
+    def municipios(destino):
         _gravar(destino, normalizar_municipios(
             _baixar(sessao, f"{config.API_SERVICOS}/v1/localidades/municipios")))
 
-    for nome, consulta in config.TABELAS.items():
-        destino = config.BRONZE / "sidra" / f"{nome}.jsonl.gz"
-        if destino.exists() and not forcar:
-            continue
-        log.info("Baixando %s", nome)
+    def tabela(destino, consulta):
         _gravar(destino, normalizar_sidra(_baixar(sessao, f"{config.API_SIDRA}/{consulta}")))
 
-    destino = config.BRONZE / "malha.json"
-    if forcar or not destino.exists():
-        log.info("Baixando malha municipal")
-        malha = _baixar(sessao, f"{config.API_SERVICOS}/v3/malhas/paises/BR"
+    def malha(destino):
+        dados = _baixar(sessao, f"{config.API_SERVICOS}/v3/malhas/paises/BR"
                         "?intrarregiao=municipio&qualidade=minima&formato=application/json")
-        destino.write_text(json.dumps(malha, separators=(",", ":")), encoding="utf-8")
+        destino.write_text(json.dumps(dados, separators=(",", ":")), encoding="utf-8")
+
+    destino = config.BRONZE / "municipios.jsonl.gz"
+    _obter(destino, forcar, partial(municipios, destino))
+    for nome, consulta in config.TABELAS.items():
+        destino = config.BRONZE / "sidra" / f"{nome}.jsonl.gz"
+        _obter(destino, forcar, partial(tabela, destino, consulta))
+    destino = config.BRONZE / "malha.json"
+    _obter(destino, forcar, partial(malha, destino))

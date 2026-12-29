@@ -50,7 +50,7 @@ python -m pytest tests/test_site.py                  # testes no navegador (prec
 python -m http.server -d docs # abre em http://localhost:8000
 ```
 
-Use `python -m pipeline --forcar` para baixar tudo de novo.
+Use `python -m pipeline --forcar` para baixar tudo de novo. Se o IBGE não responder, os dados da última carga continuam valendo.
 
 ## Testes
 

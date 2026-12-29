@@ -68,3 +68,29 @@ def test_validacao_barra_dado_incompleto(spark):
     colunas = ", ".join(f"cast(null as double) as {c}" for c in t.INDICADORES)
     with pytest.raises(ValueError, match="nulos"):
         t.validar(spark.sql(f"select '1' as cod_municipio, {colunas}"), minimo_municipios=1)
+
+
+@pytest.fixture
+def bronze(tmp_path, monkeypatch):
+    monkeypatch.setattr(extrair.config, "BRONZE", tmp_path)
+    monkeypatch.setattr(extrair.config, "TABELAS", {"populacao": "t/4709"})
+    return tmp_path
+
+
+def _ibge_fora_do_ar(*args, **kwargs):
+    raise RuntimeError("IBGE fora do ar")
+
+
+def test_atualizacao_mantem_o_dado_anterior_se_o_ibge_falhar(bronze, monkeypatch):
+    for nome in ("municipios.jsonl.gz", "sidra/populacao.jsonl.gz", "malha.json"):
+        (bronze / nome).parent.mkdir(exist_ok=True)
+        (bronze / nome).write_text("anterior")
+    monkeypatch.setattr(extrair, "_baixar", _ibge_fora_do_ar)
+    extrair.executar(forcar=True)
+    assert (bronze / "sidra/populacao.jsonl.gz").read_text() == "anterior"
+
+
+def test_primeira_carga_falha_se_o_ibge_nao_responder(bronze, monkeypatch):
+    monkeypatch.setattr(extrair, "_baixar", _ibge_fora_do_ar)
+    with pytest.raises(RuntimeError):
+        extrair.executar()
