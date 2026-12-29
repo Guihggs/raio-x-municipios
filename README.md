@@ -44,12 +44,23 @@ Requisitos: Python 3.10 ou mais novo e Java 17 ou 21. No Windows, use o WSL.
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
-python -m pytest              # testes
+python -m pytest tests/test_pipeline.py && npm test   # testes do pipeline e das funções do site
 python -m pipeline            # baixa, processa e gera docs/dados
+python -m pytest tests/test_site.py                  # testes no navegador (precisa do Chrome)
 python -m http.server -d docs # abre em http://localhost:8000
 ```
 
 Use `python -m pipeline --forcar` para baixar tudo de novo.
+
+## Testes
+
+Rodam antes de cada publicação. Se um falhar, o site antigo continua no ar.
+
+| O que | Onde |
+|---|---|
+| Regras do pipeline: símbolos do IBGE, cálculo do PIB, validação | `tests/test_pipeline.py` |
+| Busca, ordenação, escalas e CSV | `tests/js/calculo.test.js` |
+| Site no Chrome, do celular ao desktop: carregamento, falha de rede, teclado, links, saltos de layout e acessibilidade (WCAG 2.2 AA, com axe) | `tests/test_site.py` |
 
 ## Fontes
 

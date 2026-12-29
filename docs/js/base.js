@@ -1,4 +1,6 @@
 // Dados, formatos e utilidades usados por todas as seções.
+import { buscar, semAcento } from './calculo.js';
+
 export const $ = id => document.getElementById(id);
 export const nf = (v, casas = 0) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
 const reais = v => 'R$\u00a0' + nf(v), pct = casas => v => nf(v, casas) + '%';
@@ -29,10 +31,8 @@ export async function carregar() {
   return malha;
 }
 
-export const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export const nome = i => `${D.municipio[i]}, ${D.uf[i]}`;
 export const valor = (k, i) => D[k][i] == null ? 'Sem dado' : INDICADORES[k].fmt(D[k][i]);
-export const quantil = (lista, q) => lista[Math.min(lista.length - 1, Math.floor(q * lista.length))];
 
 export function elemento(tag, props = {}, ...filhos) {
   const e = document.createElement(tag);
@@ -75,7 +75,7 @@ let serial = 0;
 /* Campo de busca com sugestões, navegável pelo teclado */
 export function combo(alvo, rotulo, aoEscolher, mostrarAtual) {
   const id = 'c' + serial++;
-  const e = elemento('input', { id, type: 'text', autocomplete: 'off', placeholder: 'Digite o nome da cidade', role: 'combobox', 'aria-expanded': 'false', 'aria-controls': id + 'l', 'aria-autocomplete': 'list' });
+  const e = elemento('input', { id, type: 'text', autocomplete: 'off', placeholder: 'Ex.: Campinas, SP', spellcheck: false, role: 'combobox', 'aria-expanded': 'false', 'aria-controls': id + 'l', 'aria-autocomplete': 'list' });
   const l = elemento('ul', { id: id + 'l', role: 'listbox', hidden: true }), rot = elemento('label', { textContent: rotulo }); rot.htmlFor = id;
   alvo.replaceChildren(rot, e, l);
   let itens = [], foco = 0, atual = '';
@@ -83,7 +83,7 @@ export function combo(alvo, rotulo, aoEscolher, mostrarAtual) {
   const usar = i => { fechar(); e.value = ''; aoEscolher(i); if (mostrarAtual) e.value = atual; e.blur(); };
   const pintar = () => {
     l.replaceChildren(...itens.map((i, j) => {
-      const li = elemento('li', { id: id + 'o' + j, role: 'option', 'aria-selected': String(j === foco), textContent: nome(i) });
+      const li = elemento('li', { translate: false, id: id + 'o' + j, role: 'option', 'aria-selected': String(j === foco), textContent: nome(i) });
       li.onpointerdown = ev => { ev.preventDefault(); usar(i); }; return li;
     }));
     if (!itens.length) l.append(elemento('li', { className: 'vazio', textContent: 'Nenhuma cidade com esse nome' }));
@@ -91,12 +91,10 @@ export function combo(alvo, rotulo, aoEscolher, mostrarAtual) {
     itens.length ? e.setAttribute('aria-activedescendant', id + 'o' + foco) : e.removeAttribute('aria-activedescendant');
   };
   e.oninput = () => {
-    const [q, uf] = semAcento(e.value).split(',').map(s => s.trim()); foco = 0;
-    if (q.length < 2) return fechar();
-    itens = D.busca.map((b, i) => [b.indexOf(q), i])
-      .filter(([p, i]) => p >= 0 && (!uf || D.uf[i].toLowerCase().startsWith(uf)))
-      .sort((a, b) => (a[0] > 0) - (b[0] > 0) || D.populacao[b[1]] - D.populacao[a[1]]).slice(0, 6).map(x => x[1]);
-    pintar();
+    if (!D.busca) return; // os dados ainda estão chegando
+    const achados = buscar(D, e.value); foco = 0;
+    if (!achados) return fechar();
+    itens = achados; pintar();
   };
   e.onkeydown = ev => {
     if (ev.key === 'Escape') return fechar();

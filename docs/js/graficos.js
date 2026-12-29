@@ -1,19 +1,22 @@
-import { $, D, R, INDICADORES, REGIOES, COR, estado, ordenados, nf, nome, valor, quantil, svg, dica, semDica, elemento, ajustarCanvas } from './base.js';
-
-const redondos = (a, b, qtd) => {
-  const bruto = (b - a) / qtd, m = 10 ** Math.floor(Math.log10(bruto)), p = [1, 2, 5, 10].map(x => x * m).find(x => x >= bruto), r = [];
-  for (let v = Math.ceil(a / p) * p; v <= b + 1e-9; v += p) r.push(+v.toFixed(6));
-  return r;
-};
+import { $, D, R, INDICADORES, COR, estado, ordenados, nf, nome, valor, svg, dica, semDica, elemento, ajustarCanvas } from './base.js';
+import { quantil, redondos } from './calculo.js';
 
 /* ---------- faixas do topo: um risco por município ---------- */
+const prontas = new Map();
 export function faixa(canvas, k) {
   const I = INDICADORES[k], o = ordenados[k], v = D[k][estado.sel], [c, w, h] = ajustarCanvas(canvas);
   const f = I.log ? Math.log : x => x, a = f(quantil(o, .002)), z = f(quantil(o, .998)); // corta 0,2% de cada ponta
   const X = x => 1 + (w - 2) * Math.max(0, Math.min(1, (f(x) - a) / (z - a)));
-  c.fillStyle = '#06171f'; c.fillRect(0, 0, w, h);
-  c.fillStyle = 'rgba(214,240,240,.12)';
-  for (const x of o) c.fillRect(X(x) - .4, 0, .8, h);
+  // Os 5,5 mil riscos só mudam com o tamanho: ficam prontos e a troca de cidade só move o marcador
+  let fundo = prontas.get(k);
+  if (fundo?.width !== canvas.width || fundo.height !== canvas.height) {
+    fundo = document.createElement('canvas'); fundo.width = canvas.width; fundo.height = canvas.height;
+    const b = fundo.getContext('2d'); b.setTransform(c.getTransform());
+    b.fillStyle = '#06171f'; b.fillRect(0, 0, w, h); b.fillStyle = 'rgba(214,240,240,.12)';
+    for (const x of o) b.fillRect(X(x) - .4, 0, .8, h);
+    prontas.set(k, fundo);
+  }
+  c.drawImage(fundo, 0, 0, w, h);
   if (v != null) { c.fillStyle = '#06171f'; c.fillRect(X(v) - 3.5, 0, 7, h); c.fillStyle = COR.ambar; c.fillRect(X(v) - 1.5, 0, 3, h); }
   return [I.fmt(quantil(o, .002)), I.fmt(quantil(o, .998))];
 }
@@ -137,7 +140,8 @@ export function comparar() {
     l.querySelector('b.a').textContent = valor(k, a); l.querySelector('b.b').textContent = valor(k, b);
     const ia = t.querySelector('i.a'), ib = t.querySelector('i.b'), u = t.querySelector('u');
     ia.hidden = x == null; ib.hidden = y == null; u.hidden = x == null || y == null;
-    ia.style.left = x + '%'; ib.style.left = y + '%'; u.style.left = Math.min(x, y) + '%'; u.style.width = Math.abs(x - y) + '%';
+    ia.style.setProperty('--p', x); ib.style.setProperty('--p', y);
+    u.style.setProperty('--p', Math.min(x, y)); u.style.setProperty('--l', Math.abs(x - y) / 100);
     const lugar = (i, p) => p == null ? `${nome(i)}: sem dado` : `${nome(i)}: maior que em ${nf(p)}% dos municípios`;
     t.setAttribute('aria-label', `${lugar(a, x)}. ${lugar(b, y)}.`);
     t.onpointermove = ev => dica(ev, INDICADORES[k].nome, lugar(a, x), lugar(b, y)); t.onpointerleave = semDica;
@@ -152,4 +156,3 @@ export function segmentos(alvo, itens, atual, aoMudar) {
   alvo.replaceChildren(...itens.map(([k, t]) => { const b = elemento('button', { type: 'button', textContent: t, 'aria-pressed': String(k === atual) }); b.dataset.k = k; b.onclick = () => aoMudar(k); return b; }));
 }
 export const marcarSegmento = (alvo, k) => alvo.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k));
-export { REGIOES };

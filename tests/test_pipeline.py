@@ -1,6 +1,7 @@
 import pytest
 
-from pipeline import extrair, transformar as t
+from pipeline import extrair
+from pipeline import transformar as t
 
 
 @pytest.fixture(scope="session")
@@ -34,7 +35,7 @@ def test_municipio_novo_sem_microrregiao():
 def test_simbolos_do_ibge(spark):
     valores = ["-", "...", "..", "X", "12.5", "-3"]
     df = sidra(spark, [(str(i), "93", "2022", None, v) for i, v in enumerate(valores)])
-    obtido = [l.valor for l in df.orderBy("cod_municipio").collect()]
+    obtido = [linha.valor for linha in df.orderBy("cod_municipio").collect()]
     assert obtido == [0.0, None, None, None, 12.5, -3.0]
 
 

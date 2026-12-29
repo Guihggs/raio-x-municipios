@@ -23,14 +23,22 @@ jobs:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt -r requirements-dev.txt
-      - run: python -m pytest -q
-      - run: python -m pipeline
+      - name: Conferir estilo do código
+        run: ruff check .
+      - name: Testar pipeline e funções do site
+        run: |
+          python -m pytest -q tests/test_pipeline.py
+          npm test
+      - name: Baixar e processar os dados
+        run: python -m pipeline
+      - name: Testar o site com os dados reais
+        run: python -m pytest -q tests/test_site.py
       - name: Gerar imagem de compartilhamento
         run: |
           python -m http.server 8000 -d docs & servidor=$!
@@ -40,7 +48,7 @@ jobs:
           kill $servidor
           test -s docs/capa.png
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with: { path: docs }
       - id: pages
         uses: actions/deploy-pages@v4

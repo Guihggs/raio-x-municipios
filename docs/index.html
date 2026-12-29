@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="carregando">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Raio-X dos Municípios</title>
 <meta name="description" content="Renda, PIB, alfabetização, esgoto e população de todos os municípios do Brasil. Dados do IBGE processados em PySpark.">
 <meta name="theme-color" content="#0b2430">
@@ -17,7 +17,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%230b2430'/><path d='M3 4v8M5 4v8M7 4v8M13 4v8' stroke='%23a9d3d6'/><path d='M10 2.5v11' stroke='%23ffb04d' stroke-width='2'/></svg>">
 <link rel="preload" href="fontes/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="dados/malha.json" as="fetch" crossorigin>
+<link rel="preload" href="dados/municipios.json" as="fetch" crossorigin>
+<link rel="preload" href="dados/resumo.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="js/base.js"><link rel="modulepreload" href="js/calculo.js"><link rel="modulepreload" href="js/mapa.js"><link rel="modulepreload" href="js/graficos.js"><link rel="modulepreload" href="js/tabela.js">
 <link rel="stylesheet" href="estilo.css">
+<noscript><style>.explorar .palco,.combo,.escolhida,.faixas,section:not(#explorar){display:none!important}</style></noscript>
 </head>
 <body>
 <a class="pular" href="#conteudo">Ir para o conteúdo</a>
@@ -35,20 +40,24 @@
 <section id="explorar" class="filme explorar">
   <div class="painel">
     <h1>O Brasil, cidade por cidade</h1>
-    <p class="chamada">Escolha uma cidade e veja onde ela aparece entre os <span id="total"></span> municípios do país.</p>
+    <p class="chamada">Escolha uma cidade e veja onde ela aparece entre os mais de 5,5 mil municípios do país.</p>
+    <noscript><p class="chamada">Esta página precisa de JavaScript para desenhar os mapas. Os dados e o código estão no <a href="https://github.com/Guihggs/raio-x-municipios">GitHub</a>.</p></noscript>
     <div class="combo" id="combo-principal"></div>
     <div aria-live="polite" class="escolhida">
-      <h2 id="cidade"></h2>
-      <p id="cidade-detalhe"></p>
+      <h2 id="cidade" translate="no">Carregando…</h2>
+      <p id="cidade-detalhe">Buscando os números do IBGE</p>
     </div>
     <div id="faixas" class="faixas" role="radiogroup" aria-label="Indicador mostrado no mapa"></div>
   </div>
   <div class="palco">
-    <div class="varredura"><canvas id="mapa" role="img" aria-label="Mapa do Brasil por município. A tabela no fim da página traz os mesmos números."></canvas></div>
+    <div class="varredura"><canvas id="mapa" role="img" aria-label="Mapa do Brasil por município. A tabela no fim da página traz os mesmos números."></canvas>
+      <p id="carregando" class="situacao" role="status">Carregando o mapa…</p>
+      <div id="falha" class="situacao" role="alert" hidden><p>Os dados não chegaram. Verifique sua conexão.</p><button type="button" id="tentar">Tentar de novo</button></div>
+    </div>
     <div id="legenda" class="legenda"></div>
     <div class="zoom" role="group" aria-label="Zoom do mapa">
-      <button type="button" id="mais-zoom" aria-label="Aproximar"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
-      <button type="button" id="menos-zoom" aria-label="Afastar"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+      <button type="button" id="mais-zoom" aria-label="Aproximar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+      <button type="button" id="menos-zoom" aria-label="Afastar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
       <button type="button" id="zoom-uf">Ver o estado</button>
     </div>
   </div>
@@ -58,9 +67,9 @@
   <div class="texto">
     <h2 id="t-pib"></h2>
     <p id="p-pib"></p>
-    <div class="leitura" aria-live="polite"><strong id="pib-n"></strong><span id="pib-ano"></span></div>
+    <div class="leitura"><strong id="pib-n"></strong><span id="pib-ano"></span></div>
     <div id="g-pib"></div>
-    <label class="regua"><span>Mude o ano</span><input type="range" id="ano"></label>
+    <label class="regua"><span>Mude o ano</span><input type="range" id="ano" name="ano"></label>
     <h3 id="t-maiores"></h3>
     <ol id="maiores"></ol>
   </div>
@@ -87,7 +96,7 @@
 
 <section id="comparar" class="tinta comparar">
   <div class="cabeca"><h2>Compare duas cidades</h2><p>Cada linha é um ranking dos municípios, do menor número ao maior. Quanto mais à direita, mais alta a posição da cidade.</p></div>
-  <div class="pares"><div class="combo a" id="combo-a"></div><button type="button" id="trocar" aria-label="Trocar as cidades de lado"><svg viewBox="0 0 20 20"><path d="M3 7h13M12 3l4 4-4 4M17 13H4M8 9l-4 4 4 4"/></svg></button><div class="combo b" id="combo-b"></div></div>
+  <div class="pares"><div class="combo a" id="combo-a"></div><button type="button" id="trocar" aria-label="Trocar as cidades de lado"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h13M12 3l4 4-4 4M17 13H4M8 9l-4 4 4 4"/></svg></button><div class="combo b" id="combo-b"></div></div>
   <div id="g-comparar"></div>
   <p id="resumo-comparar" aria-live="polite"></p>
 </section>
@@ -102,7 +111,7 @@
 
 <section id="dados" class="claro dados">
   <div class="cabeca"><h2>Todos os números</h2>
-  <div class="controles"><label>Estado <select id="filtro-uf"><option value="">Todos</option></select></label><span id="contagem" role="status"></span><button id="baixar" type="button" class="cheio">Baixar CSV</button></div></div>
+  <div class="controles"><label>Estado <select id="filtro-uf" name="uf" autocomplete="off"><option value="">Todos</option></select></label><span id="contagem" role="status"></span><button id="baixar" type="button" class="cheio">Baixar CSV</button></div></div>
   <div class="rolagem" tabindex="0" role="region" aria-label="Tabela de municípios"><table><thead><tr id="cab"></tr></thead><tbody id="corpo"></tbody></table></div>
   <button id="mais" type="button">Mostrar mais 25</button>
 </section>

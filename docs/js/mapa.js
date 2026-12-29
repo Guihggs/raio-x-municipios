@@ -4,10 +4,11 @@ import { D, COR, ajustarCanvas, dica, semDica, elemento } from './base.js';
 const K = Math.cos(14 * Math.PI / 180); // corrige a largura na latitude média do Brasil
 const LESTE = -34.6 * K;                // a leste disso só há ilhas oceânicas
 const BRASIL = [-74.1 * K, -5.4, LESTE, 33.9];
-const teste = document.createElement('canvas').getContext('2d');
+let teste; // contexto só para testar se um ponto está dentro do município
 export const formas = [];
 
 export function decodificar(topo) {
+  teste = document.createElement('canvas').getContext('2d');
   const { scale: [sx, sy], translate: [tx, ty] } = topo.transform;
   const arcos = topo.arcs.map(a => { let x = 0, y = 0; return a.map(p => [((x += p[0]) * sx + tx) * K, -((y += p[1]) * sy + ty)]); });
   const indice = new Map(D.cod_municipio.map((c, i) => [c, i]));
@@ -43,7 +44,8 @@ export function caixaUf(uf) {
  *         texto(i) -> linhas da dica, aoClicar(i), navegavel
  */
 export function criarMapa(canvas, opcoes) {
-  let vista, alvo = null, arrasto = null;
+  let vista, alvo = null, arrasto = null, quadro = 0, base = null;
+  const agendar = () => { quadro ||= requestAnimationFrame(() => { quadro = 0; desenhar(); }); };
 
   function enquadrar(w, h) {
     const c = alvo ?? BRASIL, folga = alvo ? .9 : .985;
@@ -51,33 +53,48 @@ export function criarMapa(canvas, opcoes) {
     return { e, x: w / 2 - e * (c[0] + c[2]) / 2, y: h / 2 - e * (c[1] + c[3]) / 2 };
   }
 
+  const projetar = (c, p) => { c.setTransform(p * vista.e, 0, 0, p * vista.e, p * vista.x, p * vista.y); c.lineJoin = 'round'; };
+
+  function pintarMunicipios(c, w, h) {
+    const uf = opcoes.uf?.(), perto = vista.e > enquadrar.base * 1.8;
+    c.lineWidth = (perto ? .8 : .4) / vista.e;
+    formas.forEach((f, i) => {
+      const [x0, y0, x1, y1] = f.caixa; // fora da tela não desenha
+      if (x1 * vista.e + vista.x < 0 || x0 * vista.e + vista.x > w || y1 * vista.e + vista.y < 0 || y0 * vista.e + vista.y > h) return;
+      c.globalAlpha = uf && D.uf[i] !== uf ? .2 : 1;
+      c.fillStyle = opcoes.cor(i); c.fill(f.path);
+      c.strokeStyle = perto ? opcoes.contorno : c.fillStyle; c.stroke(f.path);
+    });
+    c.globalAlpha = 1;
+  }
+
+  function pintarCirculos(c, w, h) {
+    const escala = Math.min(w, h) * .034;
+    c.fillStyle = 'rgba(255,176,77,.5)'; c.strokeStyle = COR.ambar; c.lineWidth = 1.1 / vista.e;
+    for (const [i, fatia] of opcoes.circulos()) {
+      if (!formas[i]) continue;
+      c.beginPath(); c.arc(...formas[i].centro, Math.max(2.2, escala * Math.sqrt(fatia)) / vista.e, 0, 7); c.fill(); c.stroke();
+    }
+  }
+
+  function pintarMarca(c) {
+    const f = formas[opcoes.marcada()]; if (!f) return;
+    c.strokeStyle = opcoes.corMarca; c.lineWidth = 2.5 / vista.e; c.stroke(f.path);
+    if ((f.caixa[2] - f.caixa[0]) * vista.e < 30) { c.beginPath(); c.arc(...f.centro, 13 / vista.e, 0, 7); c.stroke(); }
+  }
+
   function desenhar() {
     const [c, w, h, p] = ajustarCanvas(canvas); if (!w || !h) return;
     vista ??= enquadrar(w, h);
-    const uf = opcoes.uf?.(), perto = vista.e > enquadrar.base * 1.8;
-    c.setTransform(p * vista.e, 0, 0, p * vista.e, p * vista.x, p * vista.y);
-    c.lineJoin = 'round';
-    formas.forEach((f, i) => {
-      const b = f.caixa;
-      if (b[2] * vista.e + vista.x < 0 || b[0] * vista.e + vista.x > w || b[3] * vista.e + vista.y < 0 || b[1] * vista.e + vista.y > h) return;
-      c.globalAlpha = uf && D.uf[i] !== uf ? .2 : 1;
-      c.fillStyle = opcoes.cor(i); c.fill(f.path);
-      c.strokeStyle = perto ? opcoes.contorno : c.fillStyle; c.lineWidth = (perto ? .8 : .4) / vista.e; c.stroke(f.path);
-    });
-    c.globalAlpha = 1;
     if (opcoes.circulos) {
-      const lista = opcoes.circulos(), escala = Math.min(w, h) * .034;
-      for (const [i, fatia] of lista) {
-        const f = formas[i]; if (!f) continue;
-        c.beginPath(); c.arc(...f.centro, Math.max(2.2, escala * Math.sqrt(fatia)) / vista.e, 0, 7);
-        c.fillStyle = 'rgba(255,176,77,.5)'; c.fill(); c.strokeStyle = COR.ambar; c.lineWidth = 1.1 / vista.e; c.stroke();
+      // O mapa de baixo não muda com o ano: desenha uma vez e reaproveita
+      if (base?.width !== canvas.width || base.height !== canvas.height) {
+        base = document.createElement('canvas'); base.width = canvas.width; base.height = canvas.height;
+        const b = base.getContext('2d'); projetar(b, p); pintarMunicipios(b, w, h);
       }
-    }
-    const m = opcoes.marcada && formas[opcoes.marcada()];
-    if (m) {
-      c.strokeStyle = opcoes.corMarca; c.lineWidth = 2.5 / vista.e; c.stroke(m.path);
-      if ((m.caixa[2] - m.caixa[0]) * vista.e < 30) { c.beginPath(); c.arc(...m.centro, 13 / vista.e, 0, 7); c.stroke(); }
-    }
+      c.drawImage(base, 0, 0, w, h); projetar(c, p); pintarCirculos(c, w, h);
+    } else { projetar(c, p); pintarMunicipios(c, w, h); }
+    if (opcoes.marcada) pintarMarca(c);
   }
 
   function achar(ev) {
@@ -95,7 +112,7 @@ export function criarMapa(canvas, opcoes) {
       const dx = ev.clientX - arrasto.x, dy = ev.clientY - arrasto.y;
       if (arrasto.moveu || Math.hypot(dx, dy) > 4) {
         arrasto.moveu = true; vista.x = arrasto.vx + dx; vista.y = arrasto.vy + dy;
-        semDica(); requestAnimationFrame(desenhar);
+        semDica(); agendar();
       }
       return;
     }

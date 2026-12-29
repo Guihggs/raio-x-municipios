@@ -1,5 +1,6 @@
 // Raio-X dos Municípios. Sem bibliotecas: canvas para mapas, SVG para gráficos.
-import { $, D, R, INDICADORES, REGIOES, COR, estado, ordenados, carregar, combo, nf, nome, valor, quantil, elemento, semDica } from './base.js';
+import { $, D, R, INDICADORES, REGIOES, COR, estado, ordenados, carregar, combo, nf, nome, valor, elemento, semDica } from './base.js';
+import { classe, quantil } from './calculo.js';
 import { criarMapa, decodificar, caixaUf, legenda } from './mapa.js';
 import * as g from './graficos.js';
 import { montarTabela, desenharTabela } from './tabela.js';
@@ -10,7 +11,6 @@ const DIV_CLARO = ['#b03527', '#e39c8e', '#e3e8e9', '#7fb9c3', '#0f6a7c'];
 const CORTES_CRESC = [-1, -.25, .25, 1], ROTULOS_CRESC = ['menos', '-1%', '-0,25%', '0,25%', '1%'];
 const capa = new URLSearchParams(location.search).has('capa');
 
-const classe = (v, cortes) => cortes.reduce((n, l) => n + (v >= l), 0);
 let cortes, cores, regiao, indUf = 'rendimento', ano, ufPop = null, ufMapa = null;
 let mapa, mapaPib, mapaPop, mostrarA, mostrarB;
 
@@ -28,23 +28,40 @@ function escala() {
 /* ---------- seleção ---------- */
 function salvarUrl() {
   if (capa) return;
-  const u = new URL(location); u.searchParams.set('m', D.cod_municipio[estado.sel]); u.searchParams.set('c', D.cod_municipio[estado.par]);
-  history.replaceState(null, '', u);
+  const u = new URL(location), valores = { m: D.cod_municipio[estado.sel], c: D.cod_municipio[estado.par], i: estado.ind, a: ano };
+  for (const k in valores) u.searchParams.set(k, valores[k]);
+  // O Safari limita as trocas de endereço por segundo; arrastar a régua passaria do limite
+  clearTimeout(salvarUrl.espera); salvarUrl.espera = setTimeout(() => history.replaceState(null, '', u), 60);
 }
 function escolher(i) {
-  estado.sel = i; if (ufMapa && ufMapa !== D.uf[i]) focarUf(true);
-  regiao = D.regiao[i]; salvarUrl(); atualizar(); }
+  estado.sel = i; regiao = D.regiao[i];
+  if (ufMapa && ufMapa !== D.uf[i]) focarUf(true);
+  salvarUrl(); atualizar();
+}
 function escolherPar(i) { estado.par = i; mostrarB(i); salvarUrl(); g.comparar(); }
 
 function atualizar() {
   const i = estado.sel;
   $('cidade').textContent = nome(i);
   $('cidade-detalhe').textContent = D.setor[i] ? `${D.regiao[i]}. Setor que mais pesa na economia: ${D.setor[i].toLowerCase()} (${R.brasil.ano_setor}).` : D.regiao[i];
-  mostrarA(i); desenharFaixas(); mapa.desenhar(); mapaPop.desenhar();
-  desenharRenda(); g.comparar(); g.faixasUf(indUf); desenharTabela(); g.barrasPopulacao(destacarUf);
+  mostrarA(i); desenharFaixas(); mapa.desenhar(); g.comparar(); desenharTabela();
+  quandoVisivel('populacao', () => g.barrasPopulacao(destacarUf));
+  quandoVisivel('renda', desenharRenda);
+  quandoVisivel('estados', () => g.faixasUf(indUf));
 }
 
-function trocarIndicador(k) { estado.ind = k; escala(); desenharFaixas(); mapa.desenhar(); }
+/* Gráfico fora da tela espera a seção chegar perto: trocar de cidade fica leve no celular */
+const visiveis = new Set(), pendentes = new Map();
+function quandoVisivel(id, desenhar) { visiveis.has(id) ? desenhar() : pendentes.set(id, desenhar); }
+function observarSecoes() {
+  const obs = new IntersectionObserver(es => es.forEach(({ target: { id }, isIntersecting }) => {
+    if (!isIntersecting) return visiveis.delete(id);
+    visiveis.add(id); pendentes.get(id)?.(); pendentes.delete(id);
+  }), { rootMargin: '500px 0px' });
+  document.querySelectorAll('section[id]').forEach(s => obs.observe(s));
+}
+
+function trocarIndicador(k) { estado.ind = k; escala(); desenharFaixas(); mapa.desenhar(); salvarUrl(); }
 function focarUf(ligar) {
   ufMapa = ligar ? D.uf[estado.sel] : null;
   $('zoom-uf').textContent = ligar ? 'Ver o Brasil' : 'Ver o estado';
@@ -56,7 +73,7 @@ function destacarUf(uf) { if (uf !== ufPop) { ufPop = uf; mapaPop.desenhar(); } 
 function montarFaixas() {
   const chaves = Object.keys(INDICADORES);
   $('faixas').append(...chaves.map(k => {
-    const b = elemento('button', { type: 'button', className: 'faixa', role: 'radio' }); b.dataset.k = k;
+    const b = elemento('button', { type: 'button', className: 'faixa', role: 'radio', 'aria-checked': String(k === estado.ind) }); b.dataset.k = k;
     b.innerHTML = '<span class="linha"><span></span><span class="valor"></span></span><canvas></canvas><span class="pos"><span></span><span></span><span></span></span>';
     b.querySelector('.linha span').textContent = INDICADORES[k].nome;
     b.onclick = () => trocarIndicador(k);
@@ -85,9 +102,11 @@ function montarPib() {
   $('t-pib').textContent = 'Metade do PIB cabe em poucas cidades';
   $('p-pib').textContent = `Em ${u.ano}, bastavam ${nf(n)} cidades, ou ${nf(100 * n / u.total_municipios, 1)}% dos municípios. ` + (dif > 0 ? `Ainda assim, a produção está menos concentrada: em ${p.ano} eram ${nf(p.municipios_metade_pib)}.`
     : dif < 0 ? `E a produção está mais concentrada: em ${p.ano} eram ${nf(p.municipios_metade_pib)}.` : `É o mesmo número de ${p.ano}.`);
-  Object.assign(r, { min: p.ano, max: u.ano, step: 1, value: u.ano }); r.oninput = () => mudarAno(+r.value);
-  ano = u.ano;
+  Object.assign(r, { min: p.ano, max: u.ano, step: 1, value: u.ano }); r.oninput = () => escolherAno(+r.value);
+  const pedido = Number(new URLSearchParams(location.search).get('a'));
+  ano = s.some(c => c.ano === pedido) ? pedido : u.ano;
 }
+function escolherAno(a) { mudarAno(a); salvarUrl(); }
 function mudarAno(a) {
   ano = a; const c = concentracao();
   $('ano').value = a; $('ano').setAttribute('aria-valuetext', `${a}: ${c.municipios_metade_pib} cidades`);
@@ -95,13 +114,12 @@ function mudarAno(a) {
   $('t-maiores').textContent = `Maiores fatias do PIB em ${a}`;
   const topo = c.lista.slice(0, 5), max = topo[0][1];
   $('maiores').replaceChildren(...topo.map(([i, f]) => { const b = elemento('i'); b.style.width = 100 * f / max + '%'; return elemento('li', {}, elemento('span', { textContent: nome(i) }), b, elemento('b', { textContent: nf(f, 1) + '%' })); }));
-  g.linhaPib(a, mudarAno); mapaPib.desenhar();
+  g.linhaPib(a, escolherAno); mapaPib.desenhar();
 }
 
 /* ---------- textos ---------- */
 function montarTextos() {
   const b = R.brasil, r = b.corr_renda_alfabetizacao, v = R.volumes, pior = R.ufs.filter(u => u.municipios > 1).reduce((a, u) => u.pct_encolheu > a.pct_encolheu ? u : a);
-  $('total').textContent = nf(b.municipios);
   $('t-pop').textContent = `${nf(b.encolheram)} cidades perderam gente`;
   $('p-pop').textContent = `Entre 2010 e 2022, ${nf(100 * b.encolheram / b.municipios)}% dos municípios encolheram, mesmo com o país crescendo. O estado com a maior parcela é ${pior.estado}: ${nf(pior.pct_encolheu)}%.`;
   legenda($('legenda-pop'), 'Crescimento da população ao ano, 2010 a 2022', DIV_CLARO, ROTULOS_CRESC);
@@ -137,12 +155,22 @@ function marcarSecaoNoMenu() {
 
 function redesenhar() {
   mapa.redimensionar(); mapaPib.redimensionar(); mapaPop.redimensionar(); mudarAno(ano); atualizar();
+  // Desenha tudo uma vez para as seções já terem a altura certa
+  pendentes.forEach(f => f()); pendentes.clear();
+}
+
+/* O que não depende dos dados aparece na hora e já ocupa o espaço certo */
+function montarEstrutura() {
+  if (capa) document.documentElement.classList.add('capa');
+  combo($('combo-principal'), 'Buscar cidade', escolher);
+  const pedido = new URLSearchParams(location.search).get('i') ?? '';
+  if (Object.hasOwn(INDICADORES, pedido)) estado.ind = pedido;
+  montarFaixas();
 }
 
 function iniciar(malha) {
   decodificar(malha);
   if (R.ficticio) { $('aviso').textContent = 'Prévia de layout com números fictícios. Não use estes dados.'; $('aviso').hidden = false; }
-  if (capa) document.documentElement.classList.add('capa');
   const q = new URLSearchParams(location.search), achar = (c, padrao) => { const i = D.cod_municipio.indexOf(q.get(c) ?? padrao); return i < 0 ? Math.max(0, D.cod_municipio.indexOf(padrao)) : i; };
   estado.sel = achar('m', '5300108'); estado.par = achar('c', '3550308'); regiao = D.regiao[estado.sel];
 
@@ -160,7 +188,6 @@ function iniciar(malha) {
     contorno: '#fff', uf: () => ufPop, aoClicar: escolher, texto: i => [`${valor('crescimento', i)} ao ano`, nome(i)],
   });
 
-  combo($('combo-principal'), 'Buscar cidade', escolher);
   mostrarA = combo($('combo-a'), 'Primeira cidade', escolher, true);
   mostrarB = combo($('combo-b'), 'Segunda cidade', escolherPar, true); mostrarB(estado.par);
   $('trocar').onclick = () => { const a = estado.sel; estado.sel = estado.par; estado.par = a; mostrarB(a); escolher(estado.sel); };
@@ -169,16 +196,27 @@ function iniciar(malha) {
   $('mais-zoom').onclick = () => mapa.zoom(1.7); $('menos-zoom').onclick = () => { if (mapa.zoom(1 / 1.7)) focarUf(false); };
   $('zoom-uf').onclick = () => focarUf(!ufMapa);
 
-  montarFaixas(); montarTabela(escolher); montarTextos(); montarPib(); escala(); redesenhar(); marcarSecaoNoMenu();
+  document.documentElement.classList.remove('carregando'); // antes de medir: as seções precisam ter tamanho
+  montarTabela(escolher); montarTextos(); montarPib(); escala(); redesenhar(); marcarSecaoNoMenu(); observarSecoes();
+  if (location.hash) $(location.hash.slice(1))?.scrollIntoView();
   if (!capa) { const v = document.querySelector('.varredura'); v.classList.add('revelar'); v.addEventListener('animationend', () => v.classList.remove('revelar'), { once: true }); }
 
   let largura = innerWidth, t;
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (innerWidth !== largura || innerWidth > 900) { largura = innerWidth; redesenhar(); } }, 120); });
   addEventListener('scroll', semDica, { passive: true });
-  document.fonts.ready.then(desenharRenda);
+  document.fonts.ready.then(() => quandoVisivel('renda', desenharRenda));
 }
 
-try { iniciar(await carregar()); } catch (erro) {
-  console.error(erro);
-  $('aviso').textContent = 'Os dados não carregaram. Atualize a página para tentar de novo.'; $('aviso').hidden = false;
+async function abrir() {
+  $('falha').hidden = true; $('carregando').hidden = false;
+  let malha;
+  try { malha = await carregar(); } catch (erro) {
+    console.warn(erro); $('carregando').hidden = true; $('falha').hidden = false; return;
+  }
+  $('carregando').hidden = true;
+  iniciar(malha);
 }
+
+montarEstrutura();
+$('tentar').onclick = abrir;
+abrir();
