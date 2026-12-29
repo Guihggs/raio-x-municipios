@@ -1,0 +1,6 @@
+data/
+docs/dados/*
+!docs/dados/.gitkeep
+__pycache__/
+.venv/
+.pytest_cache/

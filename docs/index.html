@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raio-X dos Municípios</title>
+<meta name="description" content="Renda, PIB, alfabetização, esgoto e população de todos os municípios do Brasil, com dados do IBGE processados em PySpark.">
+<meta property="og:title" content="Raio-X dos Municípios">
+<meta property="og:description" content="Escolha uma cidade e veja onde ela está entre todos os municípios do Brasil.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='2' fill='%230c2340'/><path d='M3 4v8M5 4v8M8 4v8M13 4v8' stroke='%23bcd9f7'/><path d='M10.5 2v12' stroke='%23ff8a4a' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<p id="aviso" class="aviso" role="status" hidden></p>
+
+<header class="chapa">
+  <div class="intro">
+    <h1>Raio-X dos Municípios</h1>
+    <p>Cada risco claro nas faixas é uma cidade brasileira. Escolha a sua e veja onde ela aparece.</p>
+  </div>
+
+  <div class="mapa">
+    <canvas id="mapa" role="img" aria-label="Mapa do Brasil por município"></canvas>
+    <div class="mapa-rodape">
+      <div id="legenda" class="legenda"></div>
+      <button id="zoom" type="button" aria-pressed="false">Aproximar do estado</button>
+    </div>
+  </div>
+
+  <section class="ficha" aria-label="Cidade escolhida">
+    <div class="busca">
+      <label for="busca">Buscar cidade</label>
+      <input id="busca" type="text" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list" autocomplete="off" placeholder="Digite o nome">
+      <ul id="sugestoes" role="listbox" hidden></ul>
+    </div>
+    <div aria-live="polite">
+      <h2 id="cidade"></h2>
+      <p id="cidade-detalhe"></p>
+    </div>
+    <div id="faixas" class="faixas" role="radiogroup" aria-label="Indicador mostrado no mapa"></div>
+    <p class="dica">Clique em uma faixa para pintar o mapa com ela.</p>
+  </section>
+</header>
+
+<main>
+  <section class="bloco">
+    <div class="texto"><h2 id="t-pib"></h2><p id="p-pib"></p></div>
+    <div class="grafico" id="g-pib"></div>
+  </section>
+
+  <section class="bloco">
+    <div class="texto"><h2 id="t-renda"></h2><p id="p-renda"></p></div>
+    <div class="grafico" id="g-renda"></div>
+  </section>
+
+  <section class="duplo">
+    <div>
+      <h2 id="t-pop"></h2><p id="p-pop"></p>
+      <div class="grafico" id="g-pop"></div>
+    </div>
+    <div>
+      <h2 id="t-uf"></h2><p id="p-uf"></p>
+      <div class="grafico" id="g-uf"></div>
+    </div>
+  </section>
+
+  <section class="tabela">
+    <h2>Todos os municípios</h2>
+    <div class="controles">
+      <label>Estado <select id="filtro-uf"><option value="">Todos</option></select></label>
+      <button id="baixar" type="button">Baixar CSV</button>
+      <span id="contagem" role="status"></span>
+    </div>
+    <div class="rolagem" tabindex="0" aria-label="Tabela de municípios"><table><thead><tr id="cab"></tr></thead><tbody id="corpo"></tbody></table></div>
+    <button id="mais" type="button">Mostrar mais 50</button>
+  </section>
+
+  <section class="metodo">
+    <h2>Como foi feito</h2>
+    <p>Um pipeline em Python baixa os dados das APIs do IBGE, o PySpark limpa, cruza e calcula os indicadores, e o GitHub Actions atualiza esta página todo mês. Se os dados não passarem na validação, a publicação é cancelada.</p>
+    <dl id="fontes"></dl>
+    <p id="ressalvas"></p>
+  </section>
+</main>
+
+<footer>
+  <span>Feito por Guilherme</span>
+  <a href="https://github.com/Guihggs/raio-x-municipios">Código no GitHub</a>
+  <a href="https://www.linkedin.com/in/guilhermealvessantana/">LinkedIn</a>
+  <span id="atualizado"></span>
+</footer>
+
+<div id="dica" class="tooltip" hidden></div>
+<script src="app.js" type="module"></script>
+</body>
+</html>
